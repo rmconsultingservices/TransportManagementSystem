@@ -3,7 +3,7 @@ import { ReportPreviewModal } from '../components/ReportPreviewModal';
 import { useParams, useNavigate } from 'react-router-dom';
 import { workshopService } from '../services/workshopService';
 import { inventoryService } from '../services/inventoryService';
-import { ArrowLeft, Loader2, CheckCircle2, Clock, AlertCircle, ShoppingCart, Text, Box, Plus, Minus, X , Trash2, Wrench, Printer, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Loader2, CheckCircle2, Clock, AlertCircle, ShoppingCart, Text, Box, Plus, Minus, X , Trash2, Wrench, Printer, RotateCcw, Pencil, Check } from 'lucide-react';
 import type { ServiceRequest, SparePart } from '../types';
 import { formatSparePartName } from '../types';
 import SparePartSelector from '../components/SparePartSelector';
@@ -16,6 +16,9 @@ export default function ServiceExecutionDetail() {
 
   // Note State
   const [newNote, setNewNote] = useState('');
+  const [editingLogId, setEditingLogId] = useState<number | null>(null);
+  const [editingLogNote, setEditingLogNote] = useState('');
+  const [savingLogEdit, setSavingLogEdit] = useState(false);
   // Requisition State
   const [showReqForm, setShowReqForm] = useState(false);
   const [reqDesc, setReqDesc] = useState('');
@@ -94,6 +97,49 @@ export default function ServiceExecutionDetail() {
       fetchData();
     } catch (error) {
       console.error('Error adding log:', error);
+    }
+  };
+
+  const handleStartEditLog = (logId: number, currentNote: string) => {
+    setEditingLogId(logId);
+    setEditingLogNote(currentNote);
+  };
+
+  const handleCancelEditLog = () => {
+    setEditingLogId(null);
+    setEditingLogNote('');
+  };
+
+  const handleSaveEditLog = async (e: React.FormEvent, logId: number) => {
+    e.preventDefault();
+    if (!request || !editingLogNote.trim()) return;
+    try {
+      setSavingLogEdit(true);
+      await workshopService.updateLog(request.id, logId, editingLogNote.trim());
+      setEditingLogId(null);
+      setEditingLogNote('');
+      await fetchData();
+    } catch (error: any) {
+      console.error('Error updating log:', error);
+      alert(error?.response?.data?.message || 'Error al actualizar la anotación.');
+    } finally {
+      setSavingLogEdit(false);
+    }
+  };
+
+  const handleDeleteLog = async (logId: number) => {
+    if (!request) return;
+    if (!confirm('¿Está seguro de eliminar esta anotación de la bitácora?')) return;
+    try {
+      await workshopService.deleteLog(request.id, logId);
+      if (editingLogId === logId) {
+        setEditingLogId(null);
+        setEditingLogNote('');
+      }
+      await fetchData();
+    } catch (error: any) {
+      console.error('Error deleting log:', error);
+      alert(error?.response?.data?.message || 'Error al eliminar la anotación.');
     }
   };
 
@@ -448,8 +494,67 @@ export default function ServiceExecutionDetail() {
                         <CheckCircle2 size={14} />
                     </div>
                     <div className="w-[calc(100%-3rem)] md:w-[calc(50%-2rem)] bg-gray-50 dark:bg-gray-700/50 p-4 rounded-xl border border-gray-200 dark:border-gray-600">
-                      <div className="text-xs text-gray-500 mb-1">{new Date(log.createdAt).toLocaleString()}</div>
-                      <p className="text-gray-800 dark:text-gray-200 text-sm whitespace-pre-wrap">{log.note}</p>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="text-xs text-gray-500 dark:text-gray-400">{new Date(log.createdAt).toLocaleString()}</div>
+                        {request.status !== 'Completado' && editingLogId !== log.id && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditLog(log.id, log.note)}
+                              className="p-1 text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-gray-800 rounded transition-colors"
+                              title="Editar anotación"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLog(log.id)}
+                              className="p-1 text-gray-400 hover:text-red-500 hover:bg-white dark:hover:bg-gray-800 rounded transition-colors"
+                              title="Eliminar anotación"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {editingLogId === log.id ? (
+                        <form onSubmit={(e) => handleSaveEditLog(e, log.id)} className="space-y-2 mt-1">
+                          <textarea
+                            rows={2}
+                            required
+                            autoFocus
+                            value={editingLogNote}
+                            onChange={(e) => setEditingLogNote(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                handleCancelEditLog();
+                              }
+                            }}
+                            className="w-full rounded-md border border-indigo-400 dark:border-indigo-500 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none resize-y"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={handleCancelEditLog}
+                              disabled={savingLogEdit}
+                              className="px-2.5 py-1 rounded text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors flex items-center gap-1"
+                            >
+                              <X size={13} /> Cancelar
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingLogEdit || !editingLogNote.trim()}
+                              className="px-3 py-1 rounded text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors flex items-center gap-1 disabled:opacity-50"
+                            >
+                              {savingLogEdit ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                              Guardar
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <p className="text-gray-800 dark:text-gray-200 text-sm whitespace-pre-wrap">{log.note}</p>
+                      )}
                     </div>
                   </div>
                 ))

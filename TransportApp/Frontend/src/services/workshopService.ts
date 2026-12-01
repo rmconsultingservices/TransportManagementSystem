@@ -33,6 +33,14 @@ export const workshopService = {
     await api.post(`/servicerequests/${id}/Logs`, { note });
   },
 
+  updateLog: async (requestId: number, logId: number, note: string): Promise<void> => {
+    await api.put(`/servicerequests/${requestId}/Logs/${logId}`, { note });
+  },
+
+  deleteLog: async (requestId: number, logId: number): Promise<void> => {
+    await api.delete(`/servicerequests/${requestId}/Logs/${logId}`);
+  },
+
   addRequisition: async (id: number, partNameOrDescription: string, quantity: number, observations?: string): Promise<void> => {
     await api.post(`/servicerequests/${id}/Requisitions`, { partNameOrDescription, quantity, observations });
   },

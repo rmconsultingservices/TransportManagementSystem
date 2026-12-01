@@ -133,6 +133,54 @@ namespace TransportManagement.API.Controllers
             return Ok(log);
         }
 
+        public class UpdateLogDto
+        {
+            public string Note { get; set; } = string.Empty;
+        }
+
+        // PUT: api/ServiceRequests/5/Logs/12
+        [HttpPut("{id}/Logs/{logId}")]
+        public async Task<ActionResult<ServiceLog>> UpdateLog(int id, int logId, [FromBody] UpdateLogDto dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.Note))
+                return BadRequest(new { message = "La anotación no puede estar vacía." });
+
+            var request = await _context.ServiceRequests.FindAsync(id);
+            if (request == null) return NotFound();
+
+            if (request.Status == "Completado" || request.Status == "Cerrado")
+                return BadRequest(new { message = "No se puede editar la bitácora de un servicio completado o cerrado. Reabra el servicio primero." });
+
+            var log = await _context.ServiceLogs
+                .FirstOrDefaultAsync(l => l.Id == logId && l.ServiceRequestId == id);
+            if (log == null) return NotFound(new { message = "Anotación no encontrada." });
+
+            log.Note = dto.Note.Trim();
+            await _context.SaveChangesAsync();
+
+            return Ok(log);
+        }
+
+        // DELETE: api/ServiceRequests/5/Logs/12
+        [HttpDelete("{id}/Logs/{logId}")]
+        public async Task<IActionResult> DeleteLog(int id, int logId)
+        {
+            var request = await _context.ServiceRequests.FindAsync(id);
+            if (request == null) return NotFound();
+
+            if (request.Status == "Completado" || request.Status == "Cerrado")
+                return BadRequest(new { message = "No se puede eliminar una anotación de un servicio completado o cerrado. Reabra el servicio primero." });
+
+            var log = await _context.ServiceLogs
+                .FirstOrDefaultAsync(l => l.Id == logId && l.ServiceRequestId == id);
+            if (log == null) return NotFound(new { message = "Anotación no encontrada." });
+
+            _context.ServiceLogs.Remove(log);
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+
         // POST: api/ServiceRequests/5/Requisitions
         [HttpPost("{id}/Requisitions")]
         public async Task<ActionResult<PurchaseRequisition>> AddRequisition(int id, [FromBody] PurchaseRequisition req)
