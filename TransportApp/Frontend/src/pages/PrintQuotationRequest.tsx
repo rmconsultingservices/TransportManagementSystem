@@ -146,6 +146,13 @@ export default function PrintQuotationRequest() {
     }).filter(Boolean)
   )) as string[];
 
+  const distinctDrivers = Array.from(new Set(
+    filteredRequisitions.map(r => {
+      const t = r.serviceRequestId ? ticketsMap[r.serviceRequestId] : null;
+      return t?.driver?.name || r.serviceRequest?.driver?.name;
+    }).filter(Boolean)
+  )) as string[];
+
   const currentDate = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
   const docNumber = distinctTicketIds.length === 1 
@@ -167,6 +174,12 @@ export default function PrintQuotationRequest() {
   const ownerNameDisplay = distinctOwners.length === 1
     ? distinctOwners[0]
     : (selectedCompany?.name || 'Transporte');
+
+  const driverNameDisplay = distinctDrivers.length === 1
+    ? distinctDrivers[0]
+    : distinctDrivers.length > 1
+      ? distinctDrivers.join(', ')
+      : 'Sin chofer asignado';
 
   return (
     <div className="min-h-screen bg-slate-100 p-4 sm:p-8 font-sans print:p-0 print:m-0 print:bg-white text-black">
@@ -284,6 +297,9 @@ export default function PrintQuotationRequest() {
                   <div className="text-sm font-semibold text-gray-800 mt-1.5">
                     Empresa: <strong className="font-extrabold text-black">{ownerNameDisplay}</strong> &bull; Ticket Taller: <strong className="font-extrabold text-black">{ticketDisplay}</strong>
                   </div>
+                  <div className="text-sm font-semibold text-gray-800 mt-1">
+                    Chofer Asignado: <strong className="font-extrabold text-black">{driverNameDisplay}</strong>
+                  </div>
                 </div>
               </div>
 
@@ -310,6 +326,7 @@ export default function PrintQuotationRequest() {
                       const veh = t?.vehicle || req.serviceRequest?.vehicle;
                       const trailer = t?.trailer || req.serviceRequest?.trailer;
                       const plate = veh?.licensePlate || trailer?.licensePlate;
+                      const rowDriver = t?.driver?.name || req.serviceRequest?.driver?.name;
 
                       return (
                         <tr key={req.id} className="bg-white break-inside-avoid">
@@ -332,6 +349,12 @@ export default function PrintQuotationRequest() {
                                 <>
                                   <span>&bull;</span>
                                   <span className="font-mono font-bold text-black">Placa: {plate}</span>
+                                </>
+                              )}
+                              {rowDriver && distinctDrivers.length > 1 && (
+                                <>
+                                  <span>&bull;</span>
+                                  <span className="font-semibold text-black">Chofer: {rowDriver}</span>
                                 </>
                               )}
                             </div>
