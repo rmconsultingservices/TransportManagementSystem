@@ -13,10 +13,18 @@ namespace TransportManagement.API.Models
 
         public int Id { get; set; }
         
-        public int ServiceRequestId { get; set; }
+        public int? ServiceRequestId { get; set; }
         
         [JsonIgnore]
         public ServiceRequest? ServiceRequest { get; set; }
+
+        public int? MechanicId { get; set; }
+        [ForeignKey("MechanicId")]
+        public Mechanic? Mechanic { get; set; }
+
+        public int? SparePartId { get; set; }
+        [ForeignKey("SparePartId")]
+        public SparePart? SparePart { get; set; }
 
         public DateTime DateRequested { get; set; } = DateTime.UtcNow;
         

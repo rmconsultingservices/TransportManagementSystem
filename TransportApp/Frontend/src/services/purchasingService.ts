@@ -23,6 +23,20 @@ export const purchasingService = {
     const response = await api.get<PurchaseRequisition[]>('/purchaserequisitions');
     return response.data;
   },
+  createStockRequisitionsBatch: async (payload: {
+    mechanicId?: number | null;
+    generalNotes?: string;
+    items: Array<{
+      sparePartId?: number | null;
+      partNameOrDescription: string;
+      quantity: number;
+      unitOfMeasureId?: number | null;
+      observations?: string;
+    }>;
+  }): Promise<PurchaseRequisition[]> => {
+    const response = await api.post<PurchaseRequisition[]>('/purchaserequisitions/StockBatch', payload);
+    return response.data;
+  },
   addQuotation: async (requisitionId: number, quotation: Partial<Quotation>): Promise<Quotation> => {
     const response = await api.post<Quotation>(`/purchaserequisitions/${requisitionId}/Quotes`, quotation);
     return response.data;

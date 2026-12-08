@@ -157,19 +157,21 @@ export default function PrintQuotationRequest() {
 
   const docNumber = distinctTicketIds.length === 1 
     ? `COT-OT#${distinctTicketIds[0].toString().padStart(4, '0')}`
-    : `COT-LOTE-${currentDate.replace(/\//g, '')}`;
+    : distinctTicketIds.length === 0
+      ? `COT-STOCK-${currentDate.replace(/\//g, '')}`
+      : `COT-LOTE-${currentDate.replace(/\//g, '')}`;
 
   const unitPlateDisplay = distinctVehicles.length === 1
     ? `Placa: ${distinctVehicles[0]}`
     : distinctVehicles.length > 1
       ? `Múltiples Unidades (${distinctVehicles.join(', ')})`
-      : 'Flota General / Taller';
+      : 'Reposición de Stock / Almacén';
 
   const ticketDisplay = distinctTicketIds.length === 1
     ? `#${distinctTicketIds[0].toString().padStart(4, '0')}`
     : distinctTicketIds.length > 1
       ? `Múltiples OTs (${distinctTicketIds.map(t => '#' + t.toString().padStart(4, '0')).join(', ')})`
-      : 'General';
+      : 'Stock Almacén';
 
   const ownerNameDisplay = distinctOwners.length === 1
     ? distinctOwners[0]

@@ -1000,7 +1000,7 @@ export default function InvoicesTab() {
                              )}
                              {req && (
                                <span className="text-[10px] text-slate-500 font-mono">
-                                 Req: R.{req.id}{req.serviceRequestId ? ` • OT #${req.serviceRequestId.toString().padStart(4, '0')}` : ''} {req.quantity && d.quantityReceived && d.quantityReceived > req.quantity ? `(${req.quantity} OT + ${d.quantityReceived - req.quantity} Stock)` : ''}
+                                 Req: R.{req.id}{req.serviceRequestId ? ` • OT #${req.serviceRequestId.toString().padStart(4, '0')}` : ' • Stock Almacén'} {req.quantity && d.quantityReceived && d.quantityReceived > req.quantity ? `(${req.quantity} OT + ${d.quantityReceived - req.quantity} Stock)` : ''}
                                </span>
                              )}
                            </div>

@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { purchasingService } from '../services/purchasingService';
 import type { PurchaseRequisition, Supplier, PurchaseOrder } from '../types';
 import InvoicesTab from '../components/InvoicesTab';
+import StockRequisitionModal from '../components/StockRequisitionModal';
 import { ReportPreviewModal } from '../components/ReportPreviewModal';
 
 export default function Purchasing() {
@@ -63,6 +64,7 @@ export default function Purchasing() {
 
   // Quotation Request Selection
   const [selectedReqIds, setSelectedReqIds] = useState<number[]>([]);
+  const [showStockReqModal, setShowStockReqModal] = useState(false);
 
   // Bulk Quotation Modal State
   const [showBulkQuoteModal, setShowBulkQuoteModal] = useState(false);
@@ -446,7 +448,7 @@ export default function Purchasing() {
     const items = sourceReqs.map(r => ({
       requisitionId: r.id,
       partName: r.partNameOrDescription,
-      otNumber: r.serviceRequestId,
+      otNumber: r.serviceRequestId ?? undefined,
       unitPlate: r.serviceRequest?.vehicle?.licensePlate || r.serviceRequest?.trailer?.licensePlate || 'N/A',
       unitDesc: r.serviceRequest?.vehicle?.brand || r.serviceRequest?.trailer?.type || '',
       quantityRequested: r.quantity,
@@ -1327,6 +1329,14 @@ export default function Purchasing() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => setShowStockReqModal(true)}
+                    className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+                    title="Crear requisición de artículos para reposición directa de stock en almacén"
+                  >
+                    <Plus size={16} /> Requisición de Stock
+                  </button>
+                  <button
+                    type="button"
                     disabled={selectedReqIds.length === 0}
                     onClick={() => handlePrintQuotationRequests()}
                     className={`px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors shadow-sm ${
@@ -1616,7 +1626,7 @@ export default function Purchasing() {
                           {totalSelectedQty > 0 && <span className="text-emerald-600 font-bold ml-2">(Cant Aprobada: {totalSelectedQty}/{req.quantity})</span>}
                         </div>
                         
-                        {req.serviceRequest && (
+                        {req.serviceRequest ? (
                           <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-md p-3 mb-2 shadow-sm">
                             <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1 flex items-center gap-1.5">
                               Motivo de la Solicitud (OT #{req.serviceRequestId})
@@ -1624,10 +1634,30 @@ export default function Purchasing() {
                             </div>
                             <p className="text-sm text-gray-700 dark:text-gray-355 italic">"{req.serviceRequest.description}"</p>
                           </div>
+                        ) : (
+                          <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 rounded-md p-2.5 mb-2 flex flex-wrap items-center gap-2 text-xs">
+                            <span className="px-2 py-0.5 rounded font-extrabold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+                              STOCK ALMACÉN
+                            </span>
+                            {req.mechanic?.name && (
+                              <span className="text-gray-700 dark:text-gray-300 font-semibold">
+                                Solicitado por: <strong>{req.mechanic.name}</strong>
+                              </span>
+                            )}
+                            {req.observations && (
+                              <span className="text-gray-600 dark:text-gray-400 italic">
+                                — "{req.observations}"
+                              </span>
+                            )}
+                          </div>
                         )}
 
                         <div className="text-xs text-gray-500 mt-1">
-                          Vehículo: {req.serviceRequest?.vehicle?.licensePlate || req.serviceRequest?.trailer?.licensePlate || 'Unidad de Flota'} • Solicitado el {new Date(req.dateRequested).toLocaleDateString()}
+                          {req.serviceRequestId ? (
+                            <>Vehículo: {req.serviceRequest?.vehicle?.licensePlate || req.serviceRequest?.trailer?.licensePlate || 'Unidad de Flota'}</>
+                          ) : (
+                            <>Destino: <strong className="text-amber-700 dark:text-amber-400">Inventario / Stock de Almacén</strong></>
+                          )} • Solicitado el {new Date(req.dateRequested).toLocaleDateString()}
                         </div>
                       </div>
                       </div>
@@ -1637,6 +1667,8 @@ export default function Purchasing() {
                           onClick={() => {
                             if (req.serviceRequestId) {
                               handlePrintQuotationRequests([req.id], req.serviceRequestId);
+                            } else {
+                              handlePrintQuotationRequests([req.id]);
                             }
                           }}
                           className="bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 px-3.5 py-2 rounded-md font-medium text-sm transition-colors shadow-sm flex items-center gap-1.5 whitespace-nowrap"
@@ -2349,6 +2381,12 @@ export default function Purchasing() {
         </div>
       )}
 
+
+      <StockRequisitionModal
+        isOpen={showStockReqModal}
+        onClose={() => setShowStockReqModal(false)}
+        onCreated={() => fetchData()}
+      />
 
       {/* Modal Cuadro Comparativo General de Proveedores */}
       {showCompareModal && (() => {

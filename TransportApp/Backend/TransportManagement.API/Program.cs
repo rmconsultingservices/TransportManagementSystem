@@ -165,6 +165,18 @@ using (var scope = app.Services.CreateScope())
 
                 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('PurchaseRequisitions') AND name = 'Observations')
                 ALTER TABLE PurchaseRequisitions ADD Observations NVARCHAR(500) NULL;
+
+                BEGIN TRY
+                    ALTER TABLE PurchaseRequisitions ALTER COLUMN ServiceRequestId INT NULL;
+                END TRY
+                BEGIN CATCH
+                END CATCH
+
+                IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('PurchaseRequisitions') AND name = 'MechanicId')
+                ALTER TABLE PurchaseRequisitions ADD MechanicId INT NULL;
+
+                IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('PurchaseRequisitions') AND name = 'SparePartId')
+                ALTER TABLE PurchaseRequisitions ADD SparePartId INT NULL;
             ");
 
         Console.WriteLine("Base de datos verificada y actualizada correctamente.");

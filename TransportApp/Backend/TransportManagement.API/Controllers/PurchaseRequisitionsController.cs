@@ -26,11 +26,79 @@ namespace TransportManagement.API.Controllers
         {
             return await _context.PurchaseRequisitions
                 .Include(r => r.ServiceRequest)
-                    .ThenInclude(sr => sr.Vehicle)
+                    .ThenInclude(sr => sr!.Vehicle)
+                .Include(r => r.ServiceRequest)
+                    .ThenInclude(sr => sr!.Trailer)
+                .Include(r => r.Mechanic)
+                .Include(r => r.UnitOfMeasure)
+                .Include(r => r.SparePart)
                 .Include(r => r.Quotations)
                     .ThenInclude(q => q.Supplier)
                 .OrderByDescending(r => r.DateRequested)
                 .ToListAsync();
+        }
+
+        public class StockRequisitionItemDto
+        {
+            public int? SparePartId { get; set; }
+            public string PartNameOrDescription { get; set; } = string.Empty;
+            public decimal Quantity { get; set; } = 1;
+            public int? UnitOfMeasureId { get; set; }
+            public string? Observations { get; set; }
+        }
+
+        public class CreateStockRequisitionBatchDto
+        {
+            public int? MechanicId { get; set; }
+            public string? GeneralNotes { get; set; }
+            public List<StockRequisitionItemDto> Items { get; set; } = new List<StockRequisitionItemDto>();
+        }
+
+        // POST: api/PurchaseRequisitions/StockBatch
+        [HttpPost("StockBatch")]
+        public async Task<ActionResult<IEnumerable<PurchaseRequisition>>> CreateStockBatch([FromBody] CreateStockRequisitionBatchDto dto)
+        {
+            if (dto.Items == null || dto.Items.Count == 0)
+                return BadRequest(new { message = "Debe agregar al menos un artículo para la requisición de stock." });
+
+            var created = new List<PurchaseRequisition>();
+            var now = System.DateTime.UtcNow;
+
+            foreach (var item in dto.Items)
+            {
+                if (string.IsNullOrWhiteSpace(item.PartNameOrDescription) || item.Quantity <= 0)
+                    continue;
+
+                string? obs = string.IsNullOrWhiteSpace(item.Observations) ? null : item.Observations.Trim();
+                if (!string.IsNullOrWhiteSpace(dto.GeneralNotes))
+                {
+                    var gen = dto.GeneralNotes.Trim();
+                    obs = string.IsNullOrWhiteSpace(obs) ? gen : $"{obs} | {gen}";
+                }
+
+                var req = new PurchaseRequisition
+                {
+                    ServiceRequestId = null,
+                    MechanicId = (dto.MechanicId.HasValue && dto.MechanicId.Value > 0) ? dto.MechanicId.Value : null,
+                    SparePartId = (item.SparePartId.HasValue && item.SparePartId.Value > 0) ? item.SparePartId.Value : null,
+                    PartNameOrDescription = item.PartNameOrDescription.Trim(),
+                    Quantity = item.Quantity,
+                    UnitOfMeasureId = (item.UnitOfMeasureId.HasValue && item.UnitOfMeasureId.Value > 0) ? item.UnitOfMeasureId.Value : null,
+                    Observations = obs,
+                    DateRequested = now,
+                    Status = "Pendiente"
+                };
+
+                _context.PurchaseRequisitions.Add(req);
+                created.Add(req);
+            }
+
+            if (created.Count == 0)
+                return BadRequest(new { message = "Ningún artículo tenía descripción y cantidad válidas." });
+
+            await _context.SaveChangesAsync();
+
+            return Ok(created);
         }
 
         // POST: api/PurchaseRequisitions/5/Quotes

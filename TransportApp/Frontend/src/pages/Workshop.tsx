@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { useEffect, useState, useMemo, useRef } from 'react';
 
 import { Link } from 'react-router-dom';
+import StockRequisitionModal from '../components/StockRequisitionModal';
 
 import { Wrench, Plus, Loader2, PenTool, CheckCircle2, Clock, UserCheck, Trash2, Printer, Edit, RotateCcw, Search, Filter, X, ChevronDown, Check, Truck } from 'lucide-react';
 
@@ -48,6 +49,7 @@ export default function Workshop() {
   const [loading, setLoading] = useState(true);
 
   const [showForm, setShowForm] = useState(false);
+  const [showStockReqModal, setShowStockReqModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestToDelete, setRequestToDelete] = useState<ServiceRequest | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -555,6 +557,15 @@ export default function Workshop() {
             <Printer size={18} />
             Reporte Diario de Trabajo
           </Link>
+          <button
+            type="button"
+            onClick={() => setShowStockReqModal(true)}
+            className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-colors shadow-sm text-sm cursor-pointer"
+            title="Solicitar artículos de reposición de stock para el almacén"
+          >
+            <Plus size={18} />
+            Requisición de Stock
+          </button>
           <button 
             onClick={() => setShowForm(!showForm)}
             className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-colors shadow-sm"
@@ -1838,6 +1849,11 @@ export default function Workshop() {
         subtitle={previewModal.subtitle}
         src={previewModal.src}
         footerText={previewModal.footerText}
+      />
+      <StockRequisitionModal
+        isOpen={showStockReqModal}
+        onClose={() => setShowStockReqModal(false)}
+        onCreated={(count) => alert(`Se registraron ${count} requisición(es) de stock para almacén.`)}
       />
 </div>
 
