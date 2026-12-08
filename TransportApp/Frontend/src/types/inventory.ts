@@ -110,3 +110,61 @@ export function formatSparePartName(part?: { name?: string | null; brand?: strin
   }
   return tokens.join(' ');
 }
+
+export function formatSpanishNumber(value: number | string | null | undefined, maxDecimals = 4): string {
+  const num = Number(value ?? 0);
+  if (isNaN(num)) return '0';
+  const rounded = Number(num.toFixed(maxDecimals));
+  return rounded.toLocaleString('es-ES', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals
+  });
+}
+
+export interface SparePartStockDisplay {
+  primaryQtyFormatted: string;
+  primaryUnit: string;
+  primaryText: string;
+  secondaryItems: Array<{ qtyFormatted: string; unit: string; text: string }>;
+  fullText: string;
+}
+
+export function formatSparePartStock(part?: Partial<SparePart> | null): SparePartStockDisplay {
+  const baseQty = Number(part?.stockQuantity ?? 0);
+  const primaryUnit = (part?.unitOfMeasure?.abbreviation || '').trim();
+  const primaryQtyFormatted = formatSpanishNumber(baseQty);
+  const primaryText = primaryUnit ? `${primaryQtyFormatted} ${primaryUnit}` : primaryQtyFormatted;
+
+  const secondaryItems: Array<{ qtyFormatted: string; unit: string; text: string }> = [];
+  const baseUomId = part?.unitOfMeasureId || part?.unitOfMeasure?.id;
+
+  if (part?.sparePartUnits && part.sparePartUnits.length > 0) {
+    part.sparePartUnits.forEach(su => {
+      const uId = su.unitOfMeasure?.id || su.unitOfMeasureId;
+      if (!uId || (baseUomId && uId === baseUomId)) return;
+      const altUnit = (su.unitOfMeasure?.abbreviation || '').trim();
+      if (!altUnit) return;
+      const eq = Number(su.equivalence) || 1;
+      const multiplierToBase = su.isInverse ? (1 / (eq === 0 ? 1 : eq)) : eq;
+      if (multiplierToBase <= 0) return;
+      const altQty = baseQty / multiplierToBase;
+      const qtyFormatted = formatSpanishNumber(altQty);
+      secondaryItems.push({
+        qtyFormatted,
+        unit: altUnit,
+        text: `${qtyFormatted} ${altUnit}`
+      });
+    });
+  }
+
+  const secondarySummary = secondaryItems.map(s => s.text).join(' • ');
+  const fullText = secondarySummary ? `${primaryText} (${secondarySummary})` : primaryText;
+
+  return {
+    primaryQtyFormatted,
+    primaryUnit,
+    primaryText,
+    secondaryItems,
+    fullText
+  };
+}

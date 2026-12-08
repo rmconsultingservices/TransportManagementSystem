@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Search, ChevronDown, Check, Plus } from 'lucide-react';
 import type { SparePart } from '../types';
-import { formatSparePartName } from '../types';
+import { formatSparePartName, formatSparePartStock } from '../types';
 
 interface SparePartSelectorProps {
   value: number | '';
@@ -161,7 +161,7 @@ export default function SparePartSelector({
                         {isSelected && <Check size={12} className="text-indigo-600 dark:text-indigo-400 font-bold" />}
                       </div>
                       <span className="text-[10px] bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full text-slate-600 dark:text-slate-300 font-bold">
-                        Stock: {Number(p.stockQuantity)}{p.unitOfMeasure?.abbreviation ? ` ${p.unitOfMeasure.abbreviation}` : ''}
+                        Stock: {formatSparePartStock(p).fullText}
                       </span>
                     </div>
 

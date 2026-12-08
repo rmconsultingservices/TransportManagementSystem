@@ -5,7 +5,7 @@ import { workshopService } from '../services/workshopService';
 import { inventoryService } from '../services/inventoryService';
 import { ArrowLeft, Loader2, CheckCircle2, Clock, AlertCircle, ShoppingCart, Text, Box, Plus, Minus, X , Trash2, Wrench, Printer, RotateCcw, Pencil, Check } from 'lucide-react';
 import type { ServiceRequest, SparePart } from '../types';
-import { formatSparePartName } from '../types';
+import { formatSparePartName, formatSpanishNumber } from '../types';
 import SparePartSelector from '../components/SparePartSelector';
 
 export default function ServiceExecutionDetail() {
@@ -930,14 +930,14 @@ export default function ServiceExecutionDetail() {
                         : 'bg-white/70 dark:bg-gray-800/70 text-emerald-800 dark:text-emerald-300 border border-emerald-100 dark:border-emerald-800/60'
                     }`}>
                       <span>
-                        Disponible: <strong>{availableBaseStock} {baseAbbr}</strong>
+                        Disponible: <strong>{formatSpanishNumber(availableBaseStock)} {baseAbbr}</strong>
                         {activeUnit && !activeUnit.isBase && (
-                          <span> (equiv. <strong>{availableInSelectedUnit} {activeUnit.abbrev}</strong>)</span>
+                          <span> (equiv. <strong>{formatSpanishNumber(availableInSelectedUnit)} {activeUnit.abbrev}</strong>)</span>
                         )}
                       </span>
                       {activeUnit && !activeUnit.isBase && validQty > 0 && (
                         <span>
-                          Descuento en stock base: <strong>{baseQtyToDeduct} {baseAbbr}</strong>
+                          Descuento en stock base: <strong>{formatSpanishNumber(baseQtyToDeduct)} {baseAbbr}</strong>
                         </span>
                       )}
                       {exceedsStock && (

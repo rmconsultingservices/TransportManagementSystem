@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Package, Plus, Trash2, X, Loader2, Check, Wrench } from 'lucide-react';
 import type { Mechanic, SparePart, UnitOfMeasure } from '../types';
-import { formatSparePartName } from '../types';
+import { formatSparePartName, formatSparePartStock } from '../types';
 import { staffService } from '../services/staffService';
 import { inventoryService } from '../services/inventoryService';
 import { unitsOfMeasureService } from '../services/unitsOfMeasureService';
@@ -289,7 +289,7 @@ export default function StockRequisitionModal({ isOpen, onClose, onCreated }: St
                           )}
                           {selectedPart && (
                             <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-                              Stock actual: <strong>{Number(selectedPart.stockQuantity)} {selectedPart.unitOfMeasure?.abbreviation || ''}</strong>
+                              Stock actual: <strong>{formatSparePartStock(selectedPart).fullText}</strong>
                             </div>
                           )}
                         </div>

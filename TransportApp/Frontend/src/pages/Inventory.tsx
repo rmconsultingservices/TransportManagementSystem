@@ -4,7 +4,7 @@ import { PackageOpen, FileUp, Download, Plus, Loader2, Trash2, AlertTriangle, Fi
 import toast from 'react-hot-toast';
 import { inventoryService } from '../services/inventoryService';
 import type { SparePart, SparePartUnit } from '../types/inventory';
-import { formatSparePartName } from '../types/inventory';
+import { formatSparePartName, formatSparePartStock, formatSpanishNumber } from '../types/inventory';
 import { useAuthStore } from '../store/authStore';
 import { QrLabelPrintModal } from '../components/QrLabelPrintModal';
 
@@ -758,13 +758,31 @@ export default function Inventory() {
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <div className={`text-2xl font-black ${
-                          part.itemType === 'Servicio' ? 'text-purple-500' :
-                          part.stockQuantity > 5 ? 'text-emerald-600' : 
-                          part.stockQuantity > 0 ? 'text-amber-500' : 'text-red-500'
-                      }`}>
-                         {part.itemType === 'Servicio' ? 'N/A' : part.stockQuantity} <span className="text-sm font-medium text-gray-500">{part.itemType === 'Servicio' ? 'Servicios' : (part.unitOfMeasure?.abbreviation || '-')}</span>
-                      </div>
+                      {part.itemType === 'Servicio' ? (
+                        <div className="text-2xl font-black text-purple-500">
+                          N/A <span className="text-sm font-medium text-gray-500">Servicios</span>
+                        </div>
+                      ) : (() => {
+                        const stockDisp = formatSparePartStock(part);
+                        return (
+                          <div className="flex flex-col">
+                            <div className={`text-2xl font-black ${
+                              part.stockQuantity > 5 ? 'text-emerald-600' :
+                              part.stockQuantity > 0 ? 'text-amber-500' : 'text-red-500'
+                            }`}>
+                              {stockDisp.primaryQtyFormatted}{' '}
+                              <span className="text-sm font-medium text-gray-500">
+                                {stockDisp.primaryUnit || '-'}
+                              </span>
+                            </div>
+                            {stockDisp.secondaryItems.length > 0 && (
+                              <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                                {stockDisp.secondaryItems.map(s => s.text).join(' • ')}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-6 py-4">
                        <span className="text-gray-800 dark:text-gray-200 font-medium text-lg">${part.unitCost.toFixed(2)}</span>
@@ -833,9 +851,23 @@ export default function Inventory() {
              {/* Content / Body */}
              <div className="p-6 overflow-y-auto flex-1">
                 <div className="grid grid-cols-2 gap-4 mb-6">
-                   <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800 p-4 rounded-xl flex items-center justify-between">
-                      <span className="text-emerald-800 font-semibold text-sm">Stock Físico Actual:</span>
-                      <span className="text-3xl font-black text-emerald-600">{historyPart.stockQuantity}</span>
+                   <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800 p-4 rounded-xl flex items-center justify-between gap-3">
+                      <span className="text-emerald-800 dark:text-emerald-300 font-semibold text-sm">Stock Físico Actual:</span>
+                      {(() => {
+                        const stockDisp = formatSparePartStock(historyPart);
+                        return (
+                          <div className="text-right">
+                            <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
+                              {stockDisp.primaryText}
+                            </div>
+                            {stockDisp.secondaryItems.length > 0 && (
+                              <div className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                                {stockDisp.secondaryItems.map(s => s.text).join(' • ')}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                    </div>
                    <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800 p-4 rounded-xl flex items-center justify-between">
                       <span className="text-blue-800 font-semibold text-sm">Costo Promedio Unitario:</span>
@@ -874,7 +906,7 @@ export default function Inventory() {
                                   <td className="px-4 py-3 text-gray-600">{mov.reference}</td>
                                   <td className="px-4 py-3 text-gray-600">{mov.source}</td>
                                   <td className={`px-4 py-3 text-right font-black ${mov.type === 'ENTRADA' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                     {mov.type === 'ENTRADA' ? '+' : '-'}{Number(mov.quantity)}{mov.unitAbbreviation ? ` ${mov.unitAbbreviation}` : ''}
+                                     {mov.type === 'ENTRADA' ? '+' : '-'}{formatSpanishNumber(mov.quantity)}{mov.unitAbbreviation ? ` ${mov.unitAbbreviation}` : ''}
                                   </td>
                                   <td className="px-4 py-3 text-right text-gray-500 font-medium">
                                      {mov.type === 'ENTRADA' ? `$${mov.unitCost.toFixed(2)}` : '---'}
@@ -1046,9 +1078,21 @@ export default function Inventory() {
                     <td className="px-3 py-2.5 font-mono font-bold text-black text-sm border-r border-gray-300">#{part.code}</td>
                     <td className="px-3 py-2.5 font-semibold text-black text-sm leading-snug break-words border-r border-gray-300">{formatSparePartName(part)}</td>
                     <td className="px-3 py-2.5 text-center border-r border-gray-300">
-                       <span className="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded text-sm font-extrabold font-mono bg-gray-100 text-black border border-gray-400">
-                         {part.stockQuantity}
-                       </span>
+                       {(() => {
+                         const stockDisp = formatSparePartStock(part);
+                         return (
+                           <div className="flex flex-col items-center">
+                             <span className="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded text-sm font-extrabold font-mono bg-gray-100 text-black border border-gray-400">
+                               {stockDisp.primaryText}
+                             </span>
+                             {stockDisp.secondaryItems.length > 0 && (
+                               <span className="text-[11px] font-bold text-gray-700 mt-0.5">
+                                 {stockDisp.secondaryItems.map(s => s.text).join(' • ')}
+                               </span>
+                             )}
+                           </div>
+                         );
+                       })()}
                     </td>
                     <td className="px-3 py-2.5 text-right font-semibold text-gray-800 text-sm font-mono border-r border-gray-300">${(part.unitCost || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     <td className="px-3 py-2.5 text-right font-extrabold text-black text-sm font-mono">${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
