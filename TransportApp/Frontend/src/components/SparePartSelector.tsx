@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, ChevronDown, Check, Plus } from 'lucide-react';
 import type { SparePart } from '../types';
 import { formatSparePartName, formatSparePartStock } from '../types';
@@ -23,7 +24,38 @@ export default function SparePartSelector({
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
+
+  const updateDropdownPosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const minWidth = Math.max(rect.width, 340);
+    const left = Math.min(rect.left, Math.max(8, window.innerWidth - minWidth - 8));
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+
+    if (spaceBelow < 220 && spaceAbove > spaceBelow) {
+      setDropdownStyle({
+        position: 'fixed',
+        left,
+        bottom: window.innerHeight - rect.top + 6,
+        width: minWidth,
+        maxHeight: Math.min(288, spaceAbove),
+        zIndex: 9999
+      });
+    } else {
+      setDropdownStyle({
+        position: 'fixed',
+        left,
+        top: rect.bottom + 6,
+        width: minWidth,
+        maxHeight: Math.min(288, Math.max(160, spaceBelow)),
+        zIndex: 9999
+      });
+    }
+  }, []);
   
   const selectedPart = spareParts.find(p => p.id === value);
   
@@ -41,15 +73,24 @@ export default function SparePartSelector({
   });
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    updateDropdownPosition();
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    window.addEventListener('resize', updateDropdownPosition);
+    window.addEventListener('scroll', updateDropdownPosition, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', updateDropdownPosition);
+      window.removeEventListener('scroll', updateDropdownPosition, true);
+    };
+  }, [isOpen, updateDropdownPosition]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (containerRef.current && !containerRef.current.contains(target)) {
+      const inContainer = containerRef.current && containerRef.current.contains(target);
+      const inDropdown = dropdownRef.current && dropdownRef.current.contains(target);
+      if (!inContainer && !inDropdown) {
         setIsOpen(false);
       }
     };
@@ -81,10 +122,12 @@ export default function SparePartSelector({
         <ChevronDown size={14} className={`text-gray-400 transition-transform flex-shrink-0 ${isOpen ? 'rotate-180 text-indigo-500' : ''}`} />
       </div>
       
-      {isOpen && (
+      {isOpen && createPortal(
         <div 
+          ref={dropdownRef}
+          style={dropdownStyle}
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute left-0 top-full mt-1.5 w-full min-w-[340px] z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-2xl max-h-72 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-75"
+          className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-75"
         >
           {/* Header de Búsqueda */}
           <div className="p-2.5 border-b border-gray-100 dark:border-gray-700 bg-gray-50/90 dark:bg-gray-900/70 flex items-center gap-2">
@@ -200,7 +243,8 @@ export default function SparePartSelector({
               </button>
             </div>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
