@@ -265,7 +265,7 @@ export default function StockRequisitionModal({ isOpen, onClose, onCreated }: St
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                         <div className="md:col-span-5">
                           <label className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
                             Artículo / Repuesto <span className="text-rose-500">*</span>
@@ -284,7 +284,7 @@ export default function StockRequisitionModal({ isOpen, onClose, onCreated }: St
                               value={line.partNameOrDescription}
                               onChange={e => updateLine(idx, { partNameOrDescription: e.target.value })}
                               placeholder="Ej. Bombillo H4 24V..."
-                              className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-1.5 text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                              className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
                             />
                           )}
                           {selectedPart && (
@@ -305,7 +305,7 @@ export default function StockRequisitionModal({ isOpen, onClose, onCreated }: St
                             required
                             value={line.quantity}
                             onChange={e => updateLine(idx, { quantity: e.target.value })}
-                            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-1.5 text-xs font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
                           />
                         </div>
 
@@ -316,7 +316,7 @@ export default function StockRequisitionModal({ isOpen, onClose, onCreated }: St
                           <select
                             value={line.unitOfMeasureId}
                             onChange={e => updateLine(idx, { unitOfMeasureId: e.target.value === '' ? '' : Number(e.target.value) })}
-                            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1.5 text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-2 text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
                           >
                             <option value="">-- Predet. --</option>
                             {units.map(u => (
@@ -336,7 +336,7 @@ export default function StockRequisitionModal({ isOpen, onClose, onCreated }: St
                             value={line.observations}
                             onChange={e => updateLine(idx, { observations: e.target.value })}
                             placeholder="Ej. Stock mínimo, 24V..."
-                            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-1.5 text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-xs text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
                           />
                         </div>
                       </div>
