@@ -1,6 +1,6 @@
 import api from '../lib/api';
-import { useEffect, useState } from 'react';
-import { PackageOpen, FileUp, Download, Plus, Loader2, Trash2, AlertTriangle, FileClock, X, ArrowUpRight, ArrowDownRight, Search, Printer, MapPin, TrendingUp, QrCode } from 'lucide-react';
+import { useEffect, useState, useMemo } from 'react';
+import { PackageOpen, FileUp, Download, Plus, Loader2, Trash2, AlertTriangle, FileClock, X, ArrowUpRight, ArrowDownRight, Search, Printer, MapPin, TrendingUp, QrCode, ArrowUpDown, ArrowUp, ArrowDown, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { inventoryService } from '../services/inventoryService';
 import type { SparePart, SparePartUnit } from '../types/inventory';
@@ -21,6 +21,18 @@ export default function Inventory() {
   const [newUnitIsInverse, setNewUnitIsInverse] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [rackFilter, setRackFilter] = useState<string>('all');
+  const [stockQtyFilter, setStockQtyFilter] = useState<'all' | 'with_stock' | 'zero' | 'low' | 'gte' | 'lte' | 'eq'>('all');
+  const [stockQtyValue, setStockQtyValue] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'code' | 'name' | 'rack' | 'stock' | 'cost'>('code');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const normalizeInvText = (val?: string | number | null) =>
+    String(val ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
   
   // Form state
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -67,19 +79,99 @@ export default function Inventory() {
     stockFilter: 'all'
   });
 
-  const filteredParts = spareParts.filter(part => {
-    const search = searchTerm.toLowerCase();
-    const formatted = formatSparePartName(part).toLowerCase();
-    return (
-      formatted.includes(search) ||
-      part.name.toLowerCase().includes(search) ||
-      part.code.toLowerCase().includes(search) ||
-      (part.brand || '').toLowerCase().includes(search) ||
-      (part.model || '').toLowerCase().includes(search) ||
-      (part.location?.name || '').toLowerCase().includes(search) ||
-      (part.category?.name || '').toLowerCase().includes(search)
-    );
-  });
+  const catalogRacks = useMemo(() => {
+    const set = new Set<string>();
+    spareParts.forEach(p => {
+      const loc = p.location?.name?.trim();
+      if (loc) set.add(loc);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [spareParts]);
+
+  const hasActiveCatalogFilters = Boolean(
+    searchTerm.trim() ||
+    rackFilter !== 'all' ||
+    stockQtyFilter !== 'all'
+  );
+
+  const clearCatalogFilters = () => {
+    setSearchTerm('');
+    setRackFilter('all');
+    setStockQtyFilter('all');
+    setStockQtyValue('');
+  };
+
+  const handleSortColumn = (col: 'code' | 'name' | 'rack' | 'stock' | 'cost') => {
+    if (sortBy === col) {
+      setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir(col === 'stock' || col === 'cost' ? 'desc' : 'asc');
+    }
+  };
+
+  const filteredParts = useMemo(() => {
+    const searchTokens = normalizeInvText(searchTerm).split(/\s+/).filter(Boolean);
+    const parsedTargetQty = parseFloat(stockQtyValue.replace(',', '.'));
+    const hasNumericTarget = !isNaN(parsedTargetQty);
+
+    const list = spareParts.filter(part => {
+      // 1. Text search (multi-word, accent-insensitive)
+      if (searchTokens.length > 0) {
+        const haystack = normalizeInvText(
+          `${part.code} ${formatSparePartName(part)} ${part.name} ${part.brand || ''} ${part.model || ''} ${part.location?.name || ''} ${part.warehouse?.name || ''} ${part.category?.name || ''}`
+        );
+        if (!searchTokens.every(t => haystack.includes(t))) return false;
+      }
+
+      // 2. Rack / Location filter
+      if (rackFilter !== 'all') {
+        const partRack = part.location?.name?.trim() || '';
+        if (rackFilter === 'none') {
+          if (partRack !== '') return false;
+        } else if (partRack !== rackFilter) {
+          return false;
+        }
+      }
+
+      // 3. Stock Quantity filter
+      if (stockQtyFilter !== 'all') {
+        const qty = Number(part.stockQuantity ?? 0);
+        if (stockQtyFilter === 'with_stock' && !(qty > 0)) return false;
+        if (stockQtyFilter === 'zero' && qty !== 0) return false;
+        if (stockQtyFilter === 'low' && !(qty > 0 && qty <= 5)) return false;
+        if (stockQtyFilter === 'gte' && hasNumericTarget && !(qty >= parsedTargetQty)) return false;
+        if (stockQtyFilter === 'lte' && hasNumericTarget && !(qty <= parsedTargetQty)) return false;
+        if (stockQtyFilter === 'eq' && hasNumericTarget && qty !== parsedTargetQty) return false;
+      }
+
+      return true;
+    });
+
+    // 4. Column Sorting
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortBy === 'stock') {
+        return (Number(a.stockQuantity ?? 0) - Number(b.stockQuantity ?? 0)) * dir;
+      }
+      if (sortBy === 'cost') {
+        return (Number(a.unitCost ?? 0) - Number(b.unitCost ?? 0)) * dir;
+      }
+      if (sortBy === 'rack') {
+        const ra = (a.location?.name || '').trim();
+        const rb = (b.location?.name || '').trim();
+        if (!ra && !rb) return 0;
+        if (!ra) return 1;
+        if (!rb) return -1;
+        return ra.localeCompare(rb, 'es', { numeric: true }) * dir;
+      }
+      if (sortBy === 'name') {
+        return formatSparePartName(a).localeCompare(formatSparePartName(b), 'es', { numeric: true }) * dir;
+      }
+      // default: code
+      return (a.code || '').localeCompare(b.code || '', 'es', { numeric: true }) * dir;
+    });
+  }, [spareParts, searchTerm, rackFilter, stockQtyFilter, stockQtyValue, sortBy, sortDir]);
 
   const fetchSparePartsAndCategories = async () => {
     try {
@@ -685,19 +777,95 @@ export default function Inventory() {
         </div>
       }
 
-      <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
-        <div className="relative w-full md:w-96">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-          <input 
-            type="text" 
-            placeholder="Buscar por código, nombre, marca, modelo o rack..."
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:ring-2 focus:ring-amber-500 outline-none transition-all shadow-sm"
-          />
-        </div>
-        <div className="text-sm text-gray-500">
-          Mostrando <span className="font-bold text-gray-900 dark:text-white">{filteredParts.length}</span> de <span className="font-bold text-gray-900 dark:text-white">{spareParts.length}</span> repuestos
+      <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm mb-6 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 flex-1">
+            {/* Buscador general */}
+            <div className="relative flex-1 min-w-[240px] max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+              <input
+                type="text"
+                placeholder="Buscar por código, nombre, marca, modelo o categoría..."
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-8 py-2 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-amber-500 outline-none transition-all"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  title="Limpiar búsqueda"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+
+            {/* Filtro por Rack / Ubicación */}
+            <div className="flex items-center gap-1.5">
+              <MapPin size={15} className="text-amber-500 shrink-0" />
+              <select
+                value={rackFilter}
+                onChange={e => setRackFilter(e.target.value)}
+                className="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white font-medium focus:ring-2 focus:ring-amber-500 outline-none min-w-[180px]"
+                title="Filtrar por Rack / Ubicación"
+              >
+                <option value="all">Todos los Racks</option>
+                {catalogRacks.map(r => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+                <option value="none">Sin rack asignado</option>
+              </select>
+            </div>
+
+            {/* Filtro por Cantidad / Stock */}
+            <div className="flex items-center gap-1.5">
+              <Filter size={15} className="text-emerald-500 shrink-0" />
+              <select
+                value={stockQtyFilter}
+                onChange={e => setStockQtyFilter(e.target.value as any)}
+                className="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white font-medium focus:ring-2 focus:ring-amber-500 outline-none"
+                title="Filtrar por cantidad en stock"
+              >
+                <option value="all">Todas las cantidades</option>
+                <option value="with_stock">Con existencia (&gt; 0)</option>
+                <option value="zero">Agotados (= 0)</option>
+                <option value="low">Stock bajo (1 a 5)</option>
+                <option value="gte">Mayor o igual a (&ge;)</option>
+                <option value="lte">Menor o igual a (&le;)</option>
+                <option value="eq">Igual a (=)</option>
+              </select>
+
+              {(stockQtyFilter === 'gte' || stockQtyFilter === 'lte' || stockQtyFilter === 'eq') && (
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={stockQtyValue}
+                  onChange={e => setStockQtyValue(e.target.value)}
+                  placeholder="Cant."
+                  className="w-24 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-2 text-sm font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-amber-500 outline-none"
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between lg:justify-end gap-3 text-sm text-gray-500 dark:text-gray-400">
+            {hasActiveCatalogFilters && (
+              <button
+                type="button"
+                onClick={clearCatalogFilters}
+                className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <X size={14} /> Limpiar filtros
+              </button>
+            )}
+            <span>
+              Mostrando <span className="font-bold text-gray-900 dark:text-white">{filteredParts.length}</span> de{' '}
+              <span className="font-bold text-gray-900 dark:text-white">{spareParts.length}</span> repuestos
+            </span>
+          </div>
         </div>
       </div>
 
@@ -705,11 +873,63 @@ export default function Inventory() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-500 uppercase tracking-wider">
+              <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-500 uppercase tracking-wider select-none">
                 <th className="px-6 py-4">Imagen</th>
-                <th className="px-6 py-4">Código / Nombre</th>
-                <th className="px-6 py-4">Stock Físico (Pzas)</th>
-                <th className="px-6 py-4">Costo Prom. Unit</th>
+                <th className="px-6 py-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSortColumn('code')}
+                      className={`inline-flex items-center gap-1 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer ${sortBy === 'code' ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}
+                      title="Ordenar por Código"
+                    >
+                      Código
+                      {sortBy === 'code' ? (sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ArrowUpDown size={13} className="opacity-50" />}
+                    </button>
+                    <span className="text-gray-300 dark:text-gray-600">/</span>
+                    <button
+                      type="button"
+                      onClick={() => handleSortColumn('name')}
+                      className={`inline-flex items-center gap-1 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer ${sortBy === 'name' ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}
+                      title="Ordenar por Nombre"
+                    >
+                      Nombre
+                      {sortBy === 'name' ? (sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ArrowUpDown size={13} className="opacity-50" />}
+                    </button>
+                    <span className="text-gray-300 dark:text-gray-600">/</span>
+                    <button
+                      type="button"
+                      onClick={() => handleSortColumn('rack')}
+                      className={`inline-flex items-center gap-1 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer ${sortBy === 'rack' ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}
+                      title="Ordenar por Rack / Ubicación"
+                    >
+                      Rack
+                      {sortBy === 'rack' ? (sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ArrowUpDown size={13} className="opacity-50" />}
+                    </button>
+                  </div>
+                </th>
+                <th className="px-6 py-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSortColumn('stock')}
+                    className={`inline-flex items-center gap-1.5 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer ${sortBy === 'stock' ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}
+                    title="Ordenar por Stock Físico"
+                  >
+                    Stock Físico (Pzas)
+                    {sortBy === 'stock' ? (sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />) : <ArrowUpDown size={14} className="opacity-50" />}
+                  </button>
+                </th>
+                <th className="px-6 py-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSortColumn('cost')}
+                    className={`inline-flex items-center gap-1.5 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer ${sortBy === 'cost' ? 'text-amber-600 dark:text-amber-400 font-bold' : ''}`}
+                    title="Ordenar por Costo Promedio Unitario"
+                  >
+                    Costo Prom. Unit
+                    {sortBy === 'cost' ? (sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />) : <ArrowUpDown size={14} className="opacity-50" />}
+                  </button>
+                </th>
                 <th className="px-6 py-4">Acciones</th>
               </tr>
             </thead>
@@ -724,7 +944,7 @@ export default function Inventory() {
               ) : filteredParts.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
-                    {searchTerm ? 'No se encontraron repuestos para tu búsqueda.' : 'Catálogo vacío. Añade repuestos para activar las predicciones de mantenimiento.'}
+                    {hasActiveCatalogFilters ? 'No se encontraron repuestos que coincidan con los filtros aplicados.' : 'Catálogo vacío. Añade repuestos para activar las predicciones de mantenimiento.'}
                   </td>
                 </tr>
               ) : (
