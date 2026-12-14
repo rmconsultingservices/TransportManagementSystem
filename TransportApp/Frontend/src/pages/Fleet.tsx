@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Truck, Plus, Loader2, Trash2, History, AlertTriangle, CheckCircle2, Container, UserPlus, Search, Calendar as CalendarIcon, Edit, Building2, ChevronDown, ChevronRight } from 'lucide-react';
+import { Truck, Plus, Loader2, Trash2, History, AlertTriangle, CheckCircle2, Container, UserPlus, Search, Calendar as CalendarIcon, Edit, Building2, ChevronDown, ChevronRight, Printer, Download } from 'lucide-react';
 import { fleetService } from '../services/fleetService';
 import { maintenanceService } from '../services/maintenanceService';
 import { useAuthStore } from '../store/authStore';
@@ -18,6 +18,7 @@ export default function Fleet() {
   
   // Filters
   const [filterUnit, setFilterUnit] = useState('');
+  const [filterUnitOwnerId, setFilterUnitOwnerId] = useState<string>('all');
   const [filterVehicle, setFilterVehicle] = useState('');
   const [filterDate, setFilterDate] = useState('');
   const [filterRecord, setFilterRecord] = useState('');
@@ -211,6 +212,14 @@ export default function Fleet() {
   });
 
   const displayUnits = (activeTab === 'vehicles' ? vehicles : trailers).filter((u: any) => {
+    if (filterUnitOwnerId !== 'all') {
+      if (filterUnitOwnerId === 'none') {
+        if (u.fleetOwnerId || u.fleetOwner?.id) return false;
+      } else {
+        const ownerId = u.fleetOwnerId ?? u.fleetOwner?.id;
+        if (String(ownerId) !== filterUnitOwnerId) return false;
+      }
+    }
     if (!filterUnit) return true;
     const searchStr = `${u.licensePlate} ${u.brand || ''} ${u.model || ''} ${u.type || ''} ${u.fleetOwner?.name || ''}`.toLowerCase();
     return searchStr.includes(filterUnit.toLowerCase());
@@ -241,6 +250,282 @@ export default function Fleet() {
       return a.localeCompare(b, 'es');
     });
   }, [displayUnits]);
+
+  const escapeHtml = (str?: string | number | null) =>
+    String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const getFilteredOwnerLabel = () => {
+    if (filterUnitOwnerId === 'all') return 'TODAS LAS EMPRESAS';
+    if (filterUnitOwnerId === 'none') return 'SIN EMPRESA ASIGNADA';
+    const found = owners.find(o => String(o.id) === filterUnitOwnerId);
+    return found ? found.name.toUpperCase() : 'TODAS LAS EMPRESAS';
+  };
+
+  const handlePrintUnitsList = () => {
+    if (groupedDisplayUnits.length === 0) {
+      alert('No hay unidades para imprimir con el filtro actual.');
+      return;
+    }
+
+    const isVehicles = activeTab === 'vehicles';
+    const titleLabel = isVehicles ? 'LISTADO OFICIAL DE VEHÍCULOS' : 'LISTADO OFICIAL DE REMOLQUES';
+    const ownerScopeLabel = getFilteredOwnerLabel();
+    const companyTitle = (selectedCompany?.name || 'FLOTA DE TRANSPORTE').toUpperCase();
+    const companyRif = (selectedCompany as any)?.rif || (selectedCompany as any)?.taxId || '';
+    const companyAddress = (selectedCompany as any)?.address || '';
+    const todayStr = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+    const sectionsHtml = groupedDisplayUnits
+      .map(([companyName, companyUnits]) => {
+        const rowsHtml = companyUnits
+          .map((u: any, idx: number) => {
+            const status = getMaintenanceStatus(
+              u.currentMileage,
+              u.lastMaintenanceMileage || u.currentMileage,
+              u.maintenanceInterval || (isVehicles ? 10000 : 15000)
+            );
+            if (isVehicles) {
+              return `
+                <tr>
+                  <td class="c-num">${idx + 1}</td>
+                  <td class="c-plate">${escapeHtml(u.licensePlate)}</td>
+                  <td>${escapeHtml(u.brand || '-')}</td>
+                  <td>${escapeHtml(u.model || '-')}</td>
+                  <td class="c-center">${escapeHtml(u.year || '-')}</td>
+                  <td class="c-right">${Number(u.currentMileage || 0).toLocaleString('es-ES')} km</td>
+                  <td class="c-center">${escapeHtml(status.label)}</td>
+                </tr>
+              `;
+            }
+            return `
+              <tr>
+                <td class="c-num">${idx + 1}</td>
+                <td class="c-plate">${escapeHtml(u.licensePlate)}</td>
+                <td>${escapeHtml(u.type || '-')}</td>
+                <td class="c-center">${escapeHtml(u.axlesCount ?? '-')}</td>
+                <td class="c-right">${Number(u.currentMileage || 0).toLocaleString('es-ES')} km</td>
+                <td class="c-center">${escapeHtml(status.label)}</td>
+              </tr>
+            `;
+          })
+          .join('');
+
+        const headersHtml = isVehicles
+          ? `<tr>
+              <th style="width:36px;">N°</th>
+              <th style="width:105px;">PLACA</th>
+              <th>MARCA</th>
+              <th>MODELO</th>
+              <th style="width:65px;">AÑO</th>
+              <th style="width:120px;">KILOMETRAJE</th>
+              <th style="width:120px;">SALUD MECÁNICA</th>
+            </tr>`
+          : `<tr>
+              <th style="width:36px;">N°</th>
+              <th style="width:115px;">PLACA</th>
+              <th>TIPO DE REMOLQUE</th>
+              <th style="width:70px;">EJES</th>
+              <th style="width:125px;">KILOMETRAJE</th>
+              <th style="width:130px;">SALUD MECÁNICA</th>
+            </tr>`;
+
+        return `
+          <div class="group-block">
+            <div class="group-header">
+              <span>${escapeHtml(companyName.toUpperCase())}</span>
+              <span>${companyUnits.length} ${isVehicles ? (companyUnits.length === 1 ? 'VEHÍCULO' : 'VEHÍCULOS') : (companyUnits.length === 1 ? 'REMOLQUE' : 'REMOLQUES')}</span>
+            </div>
+            <table>
+              <thead>${headersHtml}</thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+      })
+      .join('');
+
+    const printWindow = window.open('', '_blank', 'width=1050,height=780');
+    if (!printWindow) {
+      alert('Por favor permite las ventanas emergentes para imprimir el listado.');
+      return;
+    }
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(titleLabel)} - ${escapeHtml(ownerScopeLabel)}</title>
+  <style>
+    @page { size: letter portrait; margin: 10mm 12mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111827; background: #fff; padding: 14px; font-size: 11px; }
+    .toolbar { background: #111827; color: #fff; padding: 10px 18px; border-radius: 8px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .toolbar button { background: #2563eb; color: #fff; border: none; padding: 7px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; }
+    .doc-header { border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .doc-header h1 { font-size: 15px; font-weight: 900; color: #1e3a8a; text-transform: uppercase; }
+    .doc-header .meta { font-size: 10px; color: #374151; margin-top: 2px; }
+    .doc-header .right { text-align: right; font-size: 10px; color: #374151; }
+    .title-bar { background: #1d4ed8; color: #fff; font-weight: 900; font-size: 12px; padding: 6px 10px; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 12px; display: flex; justify-content: space-between; }
+    .group-block { margin-bottom: 14px; page-break-inside: auto; }
+    .group-header { background: #e5e7eb; border: 1px solid #9ca3af; border-bottom: none; padding: 5px 8px; font-weight: 900; font-size: 11px; color: #111827; display: flex; justify-content: space-between; page-break-after: avoid; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+    thead th { background: #2563eb; color: #fff; font-weight: 800; font-size: 10px; text-transform: uppercase; padding: 5px 6px; border: 1px solid #1d4ed8; text-align: left; }
+    tbody td { padding: 4px 6px; border: 1px solid #9ca3af; font-size: 10.5px; font-weight: 600; text-transform: uppercase; }
+    tbody tr:nth-child(even) { background: #f9fafb; }
+    .c-num { text-align: center; font-weight: 800; width: 36px; }
+    .c-plate { font-family: monospace; font-weight: 900; font-size: 11px; }
+    .c-center { text-align: center; }
+    .c-right { text-align: right; font-family: monospace; }
+    @media print {
+      body { padding: 0; }
+      .toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <strong>Vista Previa: ${escapeHtml(titleLabel)}</strong>
+      <div style="font-size:11px;color:#d1d5db;">Total: ${displayUnits.length} unidades • ${escapeHtml(ownerScopeLabel)}</div>
+    </div>
+    <button onclick="window.print()">Imprimir Listado</button>
+  </div>
+
+  <div class="doc-header">
+    <div>
+      <h1>${escapeHtml(companyTitle)}</h1>
+      ${companyRif ? `<div class="meta">RIF: ${escapeHtml(companyRif)}</div>` : ''}
+      ${companyAddress ? `<div class="meta">${escapeHtml(companyAddress)}</div>` : ''}
+    </div>
+    <div class="right">
+      <div><strong>Fecha:</strong> ${todayStr}</div>
+      <div><strong>Total Unidades:</strong> ${displayUnits.length}</div>
+    </div>
+  </div>
+
+  <div class="title-bar">
+    <span>${escapeHtml(titleLabel)}</span>
+    <span>EMPRESA: ${escapeHtml(ownerScopeLabel)}</span>
+  </div>
+
+  ${sectionsHtml}
+
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); }, 250);
+    };
+  </script>
+</body>
+</html>`);
+    printWindow.document.close();
+  };
+
+  const handleExportUnitsExcel = () => {
+    if (groupedDisplayUnits.length === 0) {
+      alert('No hay unidades para exportar con el filtro actual.');
+      return;
+    }
+
+    const isVehicles = activeTab === 'vehicles';
+    const titleLabel = isVehicles ? 'LISTADO DE VEHÍCULOS' : 'LISTADO DE REMOLQUES';
+    const ownerScopeLabel = getFilteredOwnerLabel();
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    let tableRows = '';
+    groupedDisplayUnits.forEach(([companyName, companyUnits]) => {
+      const colSpan = isVehicles ? 8 : 7;
+      tableRows += `
+        <tr>
+          <td colspan="${colSpan}" style="background:#e5e7eb;font-weight:bold;font-size:12px;border:1px solid #9ca3af;padding:6px;">
+            ${escapeHtml(companyName.toUpperCase())} (${companyUnits.length})
+          </td>
+        </tr>
+      `;
+      companyUnits.forEach((u: any, idx: number) => {
+        const status = getMaintenanceStatus(
+          u.currentMileage,
+          u.lastMaintenanceMileage || u.currentMileage,
+          u.maintenanceInterval || (isVehicles ? 10000 : 15000)
+        );
+        if (isVehicles) {
+          tableRows += `
+            <tr>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${idx + 1}</td>
+              <td style="border:1px solid #cbd5e1;font-weight:bold;">${escapeHtml(u.licensePlate)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(u.brand || '')}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(u.model || '')}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${escapeHtml(u.year || '')}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(companyName)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:right;">${Number(u.currentMileage || 0)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(status.label)}</td>
+            </tr>
+          `;
+        } else {
+          tableRows += `
+            <tr>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${idx + 1}</td>
+              <td style="border:1px solid #cbd5e1;font-weight:bold;">${escapeHtml(u.licensePlate)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(u.type || '')}</td>
+              <td style="border:1px solid #cbd5e1;text-align:center;">${escapeHtml(u.axlesCount ?? '')}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(companyName)}</td>
+              <td style="border:1px solid #cbd5e1;text-align:right;">${Number(u.currentMileage || 0)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(status.label)}</td>
+            </tr>
+          `;
+        }
+      });
+    });
+
+    const headersHtml = isVehicles
+      ? `<tr style="background:#1d4ed8;color:#ffffff;font-weight:bold;">
+          <th style="border:1px solid #1e3a8a;padding:6px;">N°</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">PLACA</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">MARCA</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">MODELO</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">AÑO</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">EMPRESA PROPIETARIA</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">KILOMETRAJE (KM)</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">SALUD MECÁNICA</th>
+        </tr>`
+      : `<tr style="background:#1d4ed8;color:#ffffff;font-weight:bold;">
+          <th style="border:1px solid #1e3a8a;padding:6px;">N°</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">PLACA</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">TIPO</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">EJES</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">EMPRESA PROPIETARIA</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">KILOMETRAJE (KM)</th>
+          <th style="border:1px solid #1e3a8a;padding:6px;">SALUD MECÁNICA</th>
+        </tr>`;
+
+    const htmlExcel = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta charset="utf-8" /></head>
+      <body>
+        <table>
+          <tr><td colspan="${isVehicles ? 8 : 7}" style="font-size:14px;font-weight:bold;">${escapeHtml(titleLabel)} — ${escapeHtml(ownerScopeLabel)}</td></tr>
+          <tr><td colspan="${isVehicles ? 8 : 7}" style="font-size:11px;color:#475569;">Generado el ${todayStr} • Total: ${displayUnits.length} unidades</td></tr>
+          <tr></tr>
+          <thead>${headersHtml}</thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(['\uFEFF' + htmlExcel], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${isVehicles ? 'listado_vehiculos' : 'listado_remolques'}_${todayStr}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const toggleCompany = (company: string) => {
     const newSet = new Set(expandedCompanies);
@@ -511,32 +796,73 @@ export default function Fleet() {
       ) : (
         <>
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="relative w-full max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-              <input 
-                type="text" placeholder={`Buscar ${activeTab === 'vehicles' ? 'vehículos' : 'remolques'} por placa, marca o empresa...`} 
-                value={filterUnit} onChange={e => setFilterUnit(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
-              />
-            </div>
-            {groupedDisplayUnits.length > 0 && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setExpandedUnitCompanies(new Set(groupedDisplayUnits.map(([name]) => name)))}
-                  className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer"
-                >
-                  Expandir todas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExpandedUnitCompanies(new Set())}
-                  className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer"
-                >
-                  Colapsar todas
-                </button>
+            <div className="flex flex-wrap items-center gap-3 flex-1">
+              <div className="relative w-full sm:w-80">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                <input 
+                  type="text" placeholder={`Buscar ${activeTab === 'vehicles' ? 'vehículos' : 'remolques'} por placa, marca o empresa...`} 
+                  value={filterUnit} onChange={e => setFilterUnit(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm text-sm"
+                />
               </div>
-            )}
+
+              <div className="flex items-center gap-2">
+                <Building2 size={16} className="text-indigo-500 shrink-0" />
+                <select
+                  value={filterUnitOwnerId}
+                  onChange={e => setFilterUnitOwnerId(e.target.value)}
+                  className="rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm font-medium text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
+                  title="Filtrar por Empresa Propietaria"
+                >
+                  <option value="all">Todas las empresas</option>
+                  {[...owners].sort((a, b) => a.name.localeCompare(b.name)).map(o => (
+                    <option key={o.id} value={String(o.id)}>{o.name}</option>
+                  ))}
+                  <option value="none">Sin empresa asignada</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {groupedDisplayUnits.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedUnitCompanies(new Set(groupedDisplayUnits.map(([name]) => name)))}
+                    className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer"
+                  >
+                    Expandir todas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedUnitCompanies(new Set())}
+                    className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer"
+                  >
+                    Colapsar todas
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={handleExportUnitsExcel}
+                disabled={displayUnits.length === 0}
+                className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition-colors"
+                title="Exportar listado actual a Excel (.xls)"
+              >
+                <Download size={15} /> Exportar Excel
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintUnitsList}
+                disabled={displayUnits.length === 0}
+                className="px-3.5 py-2 rounded-lg bg-gray-900 hover:bg-black dark:bg-indigo-600 dark:hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition-colors"
+                title="Imprimir listado agrupado por empresa"
+              >
+                <Printer size={15} /> Imprimir Listado
+              </button>
+            </div>
           </div>
 
           {showForm && (
