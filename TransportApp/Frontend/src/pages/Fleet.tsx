@@ -219,6 +219,28 @@ export default function Fleet() {
 
   const [expandedCompanies, setExpandedCompanies] = useState<Set<string>>(new Set());
   const [expandedVehicles, setExpandedVehicles] = useState<Set<string>>(new Set());
+  const [expandedUnitCompanies, setExpandedUnitCompanies] = useState<Set<string>>(new Set());
+
+  const toggleUnitCompany = (company: string) => {
+    const newSet = new Set(expandedUnitCompanies);
+    if (newSet.has(company)) newSet.delete(company);
+    else newSet.add(company);
+    setExpandedUnitCompanies(newSet);
+  };
+
+  const groupedDisplayUnits = useMemo(() => {
+    const map = new Map<string, any[]>();
+    displayUnits.forEach((u: any) => {
+      const companyName = u.fleetOwner?.name?.trim() || 'Sin Empresa Asignada';
+      if (!map.has(companyName)) map.set(companyName, []);
+      map.get(companyName)!.push(u);
+    });
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      if (a === 'Sin Empresa Asignada') return 1;
+      if (b === 'Sin Empresa Asignada') return -1;
+      return a.localeCompare(b, 'es');
+    });
+  }, [displayUnits]);
 
   const toggleCompany = (company: string) => {
     const newSet = new Set(expandedCompanies);
@@ -488,7 +510,7 @@ export default function Fleet() {
         </>
       ) : (
         <>
-          <div className="mb-6 flex">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div className="relative w-full max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
               <input 
@@ -497,6 +519,24 @@ export default function Fleet() {
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm"
               />
             </div>
+            {groupedDisplayUnits.length > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setExpandedUnitCompanies(new Set(groupedDisplayUnits.map(([name]) => name)))}
+                  className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer"
+                >
+                  Expandir todas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpandedUnitCompanies(new Set())}
+                  className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer"
+                >
+                  Colapsar todas
+                </button>
+              </div>
+            )}
           </div>
 
           {showForm && (
@@ -572,68 +612,92 @@ export default function Fleet() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-500 uppercase tracking-wider">
-                <th className="px-6 py-4">Unidad</th>
-                <th className="px-6 py-4">Kilometraje</th>
-                <th className="px-6 py-4">Salud Mecánica</th>
-                <th className="px-6 py-4 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-              {loading ? (
-                <tr><td colSpan={4} className="px-6 py-12 text-center text-gray-500"><Loader2 className="animate-spin mx-auto mb-2" size={24} />Cargando...</td></tr>
-              ) : displayUnits.length === 0 ? (
-                <tr><td colSpan={4} className="px-6 py-12 text-center text-gray-500">No hay registros que coincidan.</td></tr>
-              ) : (
-                displayUnits.map((unit: any) => {
-                  const status = getMaintenanceStatus(unit.currentMileage, unit.lastMaintenanceMileage || unit.currentMileage, unit.maintenanceInterval || (activeTab === 'vehicles' ? 10000 : 15000));
-                  return (
-                    <tr key={unit.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-gray-900 dark:text-white uppercase tracking-tight">{unit.licensePlate}</div>
-                        <div className="text-xs text-gray-500 font-medium">
-                          {activeTab === 'vehicles' ? `${unit.brand} ${unit.model} (${unit.year})` : `${unit.type} - ${unit.axlesCount} Ejes`}
-                        </div>
-                        {unit.fleetOwner && (
-                          <div className="text-xs mt-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 inline-block font-medium border border-blue-100 dark:border-blue-800">
-                            Propiedad de: {unit.fleetOwner.name}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="font-semibold text-gray-900 dark:text-gray-200">{unit.currentMileage.toLocaleString()} km</div>
-                        <div className="text-[10px] text-gray-400 uppercase font-bold">Total Acumulado</div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border border-current/10 ${status.color}`}>
-                          {status.icon}{status.label}
-                        </div>
-                        <div className="text-[10px] text-gray-500 mt-1 font-medium italic">{status.detail}</div>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-2">
-                          <Link to={`/fleet/${activeTab === 'vehicles' ? 'vehicle' : 'trailer'}/${unit.id}`} className="bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 p-2 rounded-lg transition-colors flex items-center gap-2 text-xs font-bold">
-                            <History size={16} /> <span className="hidden md:inline">Expediente</span>
-                          </Link>
-                          <button onClick={() => handleEditUnit(unit)} className="text-blue-500 hover:text-blue-700 p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
-                            <Edit size={18} />
-                          </button>
-                          <button onClick={() => handleDelete(unit.id)} className="text-red-500 hover:text-red-700 p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
-                            <Trash2 size={18} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+        {loading ? (
+          <div className="py-12 text-center text-gray-500">
+            <Loader2 className="animate-spin mx-auto mb-2" size={24} />
+            Cargando...
+          </div>
+        ) : groupedDisplayUnits.length === 0 ? (
+          <div className="py-12 text-center text-gray-500">No hay registros que coincidan.</div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {groupedDisplayUnits.map(([companyName, companyUnits]) => {
+              const isExpanded = Boolean(filterUnit.trim()) || expandedUnitCompanies.has(companyName);
+              return (
+                <div key={companyName} className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleUnitCompany(companyName)}
+                    className="w-full flex items-center justify-between gap-2 p-4 bg-gray-50 dark:bg-gray-900/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left font-bold text-gray-900 dark:text-white cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                      <Building2 size={18} className="text-indigo-500" />
+                      <span>{companyName}</span>
+                    </div>
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                      {companyUnits.length} {activeTab === 'vehicles' ? (companyUnits.length === 1 ? 'vehículo' : 'vehículos') : (companyUnits.length === 1 ? 'remolque' : 'remolques')}
+                    </span>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="overflow-x-auto bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-gray-50/70 dark:bg-gray-900/30 border-b border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            <th className="px-6 py-3">Unidad</th>
+                            <th className="px-6 py-3">Kilometraje</th>
+                            <th className="px-6 py-3">Salud Mecánica</th>
+                            <th className="px-6 py-3 text-right">Acciones</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                          {companyUnits.map((unit: any) => {
+                            const status = getMaintenanceStatus(unit.currentMileage, unit.lastMaintenanceMileage || unit.currentMileage, unit.maintenanceInterval || (activeTab === 'vehicles' ? 10000 : 15000));
+                            return (
+                              <tr key={unit.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                                <td className="px-6 py-4">
+                                  <div className="font-bold text-gray-900 dark:text-white uppercase tracking-tight">{unit.licensePlate}</div>
+                                  <div className="text-xs text-gray-500 font-medium">
+                                    {activeTab === 'vehicles' ? `${unit.brand} ${unit.model} (${unit.year})` : `${unit.type} - ${unit.axlesCount} Ejes`}
+                                  </div>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className="font-semibold text-gray-900 dark:text-gray-200">{unit.currentMileage.toLocaleString()} km</div>
+                                  <div className="text-[10px] text-gray-400 uppercase font-bold">Total Acumulado</div>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border border-current/10 ${status.color}`}>
+                                    {status.icon}{status.label}
+                                  </div>
+                                  <div className="text-[10px] text-gray-500 mt-1 font-medium italic">{status.detail}</div>
+                                </td>
+                                <td className="px-6 py-4 text-right">
+                                  <div className="flex justify-end gap-2">
+                                    <Link to={`/fleet/${activeTab === 'vehicles' ? 'vehicle' : 'trailer'}/${unit.id}`} className="bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 p-2 rounded-lg transition-colors flex items-center gap-2 text-xs font-bold">
+                                      <History size={16} /> <span className="hidden md:inline">Expediente</span>
+                                    </Link>
+                                    <button onClick={() => handleEditUnit(unit)} className="text-blue-500 hover:text-blue-700 p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
+                                      <Edit size={18} />
+                                    </button>
+                                    <button onClick={() => handleDelete(unit.id)} className="text-red-500 hover:text-red-700 p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+                                      <Trash2 size={18} />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       </>
       )}
