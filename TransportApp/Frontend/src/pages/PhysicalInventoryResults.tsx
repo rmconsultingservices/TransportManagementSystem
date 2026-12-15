@@ -95,8 +95,13 @@ export default function PhysicalInventoryResults() {
   };
 
   const handleStockChange = (sparePartId: number, value: string) => {
-    const val = value === '' ? undefined : parseInt(value);
-    
+    const trimmed = value.trim();
+    let val: number | undefined = undefined;
+    if (trimmed !== '') {
+      const parsed = parseFloat(trimmed.replace(',', '.'));
+      val = isNaN(parsed) ? undefined : parsed;
+    }
+
     setDetails(prev => prev.map(d => 
       d.sparePartId === sparePartId 
         ? { ...d, realStock: val } 
@@ -233,8 +238,8 @@ export default function PhysicalInventoryResults() {
     );
   });
 
-  const uncountedCount = details.filter(d => d.realStock === undefined).length;
-  const withDiffCount = details.filter(d => d.realStock !== undefined && d.realStock !== d.theoreticalStock).length;
+  const uncountedCount = details.filter(d => d.realStock == null).length;
+  const withDiffCount = details.filter(d => d.realStock != null && d.realStock !== d.theoreticalStock).length;
 
   return (
     <div className="p-6 max-w-7xl mx-auto flex flex-col h-[calc(100vh-4rem)]">
@@ -414,6 +419,7 @@ export default function PhysicalInventoryResults() {
                                   <span className="text-xs text-gray-500 font-medium">{u.unitOfMeasure?.abbreviation}:</span>
                                   <input
                                     type="number"
+                                    step="any"
                                     min="0"
                                     value={multiUnitInputs[detail.sparePartId]?.[u.unitOfMeasureId] ?? ''}
                                     onChange={(e) => handleMultiStockChange(detail.sparePartId, u.unitOfMeasureId, e.target.value, detail.sparePart!.sparePartUnits!)}
@@ -426,6 +432,7 @@ export default function PhysicalInventoryResults() {
                                 <span className="text-xs text-gray-500 font-medium">{detail.sparePart?.unitOfMeasure?.abbreviation || 'UND'}:</span>
                                 <input
                                   type="number"
+                                  step="any"
                                   min="0"
                                   value={multiUnitInputs[detail.sparePartId]?.[0] ?? ''}
                                   onChange={(e) => handleMultiStockChange(detail.sparePartId, 0, e.target.value, detail.sparePart!.sparePartUnits!)}
@@ -440,6 +447,7 @@ export default function PhysicalInventoryResults() {
                           ) : (
                             <input
                               type="number"
+                              step="any"
                               min="0"
                               value={detail.realStock == null ? '' : detail.realStock}
                               onChange={(e) => handleStockChange(detail.sparePartId, e.target.value)}

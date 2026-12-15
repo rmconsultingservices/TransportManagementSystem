@@ -103,7 +103,7 @@ namespace TransportManagement.API.Controllers
                     PhysicalInventoryId = inventory.Id,
                     SparePartId = sp.Id,
                     TheoreticalStock = sp.StockQuantity,
-                    RealStock = 0, // default to 0
+                    RealStock = null, // null = no contado aún (mantiene stock teórico salvo que se marque colocar en cero)
                     UnitCost = sp.UnitCost
                 });
             }
